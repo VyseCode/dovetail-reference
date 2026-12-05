@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button, Icon, Modal, TagChip } from "@/components/ui";
 import type {
   HighlightRecord,
@@ -60,6 +60,15 @@ function highlightColor(color: string) {
   return `highlight ${color === "gold" ? "" : color}`.trim();
 }
 
+function savedSelection(name: string, fallback: string) {
+  if (typeof window === "undefined") return fallback;
+  try {
+    return window.localStorage.getItem(name) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function markTranscript(text: string, marks: HighlightRecord[]) {
   const found = marks
     .map((mark) => ({ ...mark, index: text.toLowerCase().indexOf(mark.text.toLowerCase()) }))
@@ -88,8 +97,8 @@ export function WorkspaceApp() {
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [projectKey, setProjectKey] = useState("onboarding");
-  const [itemKey, setItemKey] = useState("interview-01");
+  const [projectKey, setProjectKey] = useState(() => savedSelection("dovetail-project", "onboarding"));
+  const [itemKey, setItemKey] = useState(() => savedSelection("dovetail-item", "interview-01"));
   const [section, setSection] = useState<Section>("interviews");
   const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
@@ -100,14 +109,14 @@ export function WorkspaceApp() {
   const [selectedThemeKey, setSelectedThemeKey] = useState("");
   const [modal, setModal] = useState<ModalName | null>(null);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const reload = useCallback(async (showLoading = false) => {
-    if (showLoading) setLoading(true);
-    setLoadError("");
+  const reload = useCallback(async () => {
     try {
       const response = await fetch("/api/workspace", { cache: "no-store" });
       const payload = (await response.json()) as WorkspaceData & { error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Could not load the research library.");
+      setLoadError("");
       setData(payload);
       setProjectKey((current) =>
         payload.projects.some((project) => project.key === current) ? current : payload.projects[0]?.key ?? "",
@@ -118,13 +127,63 @@ export function WorkspaceApp() {
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "The library is unavailable.");
     } finally {
-      if (showLoading) setLoading(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void reload(true);
-  }, [reload]);
+    let cancelled = false;
+    fetch("/api/workspace", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = (await response.json()) as WorkspaceData & { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "Could not load the research library.");
+        return payload;
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setLoadError("");
+        setData(payload);
+        setProjectKey((current) =>
+          payload.projects.some((record) => record.key === current) ? current : payload.projects[0]?.key ?? "",
+        );
+        setItemKey((current) =>
+          payload.items.some((record) => record.key === current) ? current : payload.items[0]?.key ?? "",
+        );
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "The library is unavailable.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (projectKey) window.localStorage.setItem("dovetail-project", projectKey);
+      if (itemKey) window.localStorage.setItem("dovetail-item", itemKey);
+    } catch {
+      // Remembering the current selection is optional when browser storage is disabled.
+    }
+  }, [projectKey, itemKey]);
+
+  useEffect(() => {
+    function handleSearchShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      }
+      if (event.key === "Escape") setSearchOpen(false);
+    }
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
 
   const project = data.projects.find((record) => record.key === projectKey);
   const activeItems = useMemo(
@@ -309,7 +368,7 @@ export function WorkspaceApp() {
         <span className="eyebrow">LOCAL WORKSPACE</span>
         <h1>Your library is taking a moment</h1>
         <p>{loadError}</p>
-        <Button variant="primary" onClick={() => void reload(true)}>Try again</Button>
+        <Button variant="primary" onClick={() => { setLoading(true); void reload(); }}>Try again</Button>
         <small>Check that MongoDB is running at 127.0.0.1:27017 and run <code>npm run seed</code>.</small>
       </main>
     );
@@ -392,6 +451,7 @@ export function WorkspaceApp() {
               <input
                 aria-label="Search all research"
                 placeholder="Search anything"
+                ref={searchInputRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onFocus={() => setSearchOpen(true)}
@@ -769,7 +829,7 @@ export function WorkspaceApp() {
         </main>
       </div>
 
-      {modal && project && (
+      {modal && (
         <Modal
           title={{
             project: "Create a project",
@@ -787,7 +847,7 @@ export function WorkspaceApp() {
               const isEdit = modal === "edit-project";
               const result = await runAction({
                 type: isEdit ? "project.update" : "project.create",
-                ...(isEdit ? { key: project.key } : {}),
+                ...(isEdit ? { key: project?.key ?? "" } : {}),
                 name: String(form.get("name") ?? ""),
                 description: String(form.get("description") ?? ""),
               }, isEdit ? "Project details updated." : "Project created.");
@@ -796,13 +856,13 @@ export function WorkspaceApp() {
                 setModal(null);
               }
             })}>
-              <label>Project name<input autoFocus defaultValue={modal === "edit-project" ? project.name : ""} maxLength={90} name="name" placeholder="e.g. Finding the first moment of value" required /></label>
-              <label>Description<textarea defaultValue={modal === "edit-project" ? project.description : ""} maxLength={500} name="description" placeholder="What are you hoping to understand?" rows={3} /></label>
+              <label>Project name<input autoFocus defaultValue={modal === "edit-project" ? project?.name ?? "" : ""} maxLength={90} name="name" placeholder="e.g. Finding the first moment of value" required /></label>
+              <label>Description<textarea defaultValue={modal === "edit-project" ? project?.description ?? "" : ""} maxLength={500} name="description" placeholder="What are you hoping to understand?" rows={3} /></label>
               <div className="form-note"><span>✳</span> Keep project notes synthetic and non-identifying in this local demo.</div>
               <div className="modal-actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy ? "Saving…" : modal === "edit-project" ? "Save changes" : "Create project"}</Button></div>
             </form>
           )}
-          {modal === "note" && (
+          {modal === "note" && project && (
             <form className="modal-form" onSubmit={(event) => submitForm(event, async (form) => {
               const result = await runAction({
                 type: "item.create",
@@ -824,7 +884,7 @@ export function WorkspaceApp() {
               <div className="modal-actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy ? "Saving…" : "Add to library"}</Button></div>
             </form>
           )}
-          {modal === "tag" && (
+          {modal === "tag" && project && (
             <form className="modal-form" onSubmit={(event) => submitForm(event, async (form) => {
               const result = await runAction({ type: "tag.create", projectKey: project.key, label: String(form.get("label") ?? "") }, "Tag created.");
               if (result) {
@@ -840,7 +900,7 @@ export function WorkspaceApp() {
               <div className="modal-actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy ? "Saving…" : "Create tag"}</Button></div>
             </form>
           )}
-          {modal === "theme" && (
+          {modal === "theme" && project && (
             <form className="modal-form" onSubmit={(event) => submitForm(event, async (form) => {
               const result = await runAction({
                 type: "theme.create",
@@ -861,7 +921,7 @@ export function WorkspaceApp() {
               <div className="modal-actions"><Button onClick={() => setModal(null)}>Cancel</Button><Button disabled={busy} type="submit" variant="primary">{busy ? "Saving…" : "Create theme"}</Button></div>
             </form>
           )}
-          {modal === "insight" && (
+          {modal === "insight" && project && (
             <form className="modal-form insight-form" onSubmit={(event) => submitForm(event, async (form) => {
               const sources = form.getAll("sourceKeys").map(String);
               const result = await runAction({

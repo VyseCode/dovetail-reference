@@ -1,6 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 
-const common = { timestamps: true, versionKey: false };
+const common = { timestamps: true, versionKey: false as const };
 
 const ProjectSchema = new Schema(
   {
