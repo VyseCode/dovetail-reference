@@ -1813,6 +1813,28 @@ kbd {
   font-size: 10px;
 }
 
+.highlight-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.highlight-toolbar-actions select {
+  height: 32px;
+  max-width: 190px;
+  padding: 0 8px;
+  border: 1px solid #e3e0da;
+  border-radius: 6px;
+  outline: 0;
+  background: #fff;
+  color: #706a63;
+  font-size: 9px;
+}
+
+.highlight-toolbar-actions select:focus {
+  border-color: #b8a5da;
+}
+
 .highlight-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3005,6 +3027,16 @@ kbd {
   .collection-toolbar > .button {
     max-width: 130px;
     white-space: normal;
+  }
+
+  .highlight-toolbar-actions {
+    align-items: flex-end;
+    flex-direction: column-reverse;
+    gap: 5px;
+  }
+
+  .highlight-toolbar-actions select {
+    max-width: 160px;
   }
 
   .attach-highlight-card {

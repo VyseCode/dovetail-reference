@@ -93,6 +93,7 @@ export function WorkspaceApp() {
   const [section, setSection] = useState<Section>("interviews");
   const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [highlightTagFilter, setHighlightTagFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedHighlightKey, setSelectedHighlightKey] = useState("");
   const [selectedPassage, setSelectedPassage] = useState("");
@@ -138,6 +139,9 @@ export function WorkspaceApp() {
     (person) => person.key === activeItem?.participantKey,
   );
   const projectHighlights = data.highlights.filter((highlight) => highlight.projectKey === projectKey);
+  const visibleHighlights = projectHighlights.filter(
+    (highlight) => !highlightTagFilter || highlight.tagKeys.includes(highlightTagFilter),
+  );
   const activeItemHighlights = projectHighlights.filter((highlight) => highlight.itemKey === activeItem?.key);
   const projectTags = data.tags.filter((tag) => tag.projectKey === projectKey);
   const projectThemes = data.themes.filter((theme) => theme.projectKey === projectKey);
@@ -210,6 +214,7 @@ export function WorkspaceApp() {
 
   function chooseProject(key: string) {
     setProjectKey(key);
+    setHighlightTagFilter("");
     const nextItem = data.items.find((item) => item.projectKey === key);
     setItemKey(nextItem?.key ?? "");
     setSection("interviews");
@@ -672,9 +677,9 @@ export function WorkspaceApp() {
 
           {section === "highlights" && (
             <section className="collection-view">
-              <div className="collection-toolbar"><div><h2>Saved moments</h2><p>Short passages worth coming back to.</p></div><Button variant="primary" onClick={() => setSection("interviews")}><Icon name="plus" size={15} /> Capture from a source</Button></div>
+              <div className="collection-toolbar"><div><h2>Saved moments</h2><p>Short passages worth coming back to.</p></div><div className="highlight-toolbar-actions"><select aria-label="Filter highlights by tag" onChange={(event) => setHighlightTagFilter(event.target.value)} value={highlightTagFilter}><option value="">All tags · {projectHighlights.length}</option>{projectTags.map((tag) => <option key={tag.key} value={tag.key}>{tag.label} · {projectHighlights.filter((highlight) => highlight.tagKeys.includes(tag.key)).length}</option>)}</select><Button variant="primary" onClick={() => setSection("interviews")}><Icon name="plus" size={15} /> Capture from a source</Button></div></div>
               <div className="highlight-grid">
-                {projectHighlights.map((highlight) => {
+                {visibleHighlights.map((highlight) => {
                   const source = data.items.find((item) => item.key === highlight.itemKey);
                   const tags = highlight.tagKeys.map((key) => data.tags.find((tag) => tag.key === key)).filter((tag): tag is TagRecord => Boolean(tag));
                   return <article className={`highlight-card ${selectedHighlightKey === highlight.key ? "selected" : ""}`} key={highlight.key} onClick={() => setSelectedHighlightKey(highlight.key)}>
@@ -685,7 +690,7 @@ export function WorkspaceApp() {
                     <div className="highlight-card-footer"><span>{highlight.themeKeys.length} linked {highlight.themeKeys.length === 1 ? "theme" : "themes"}</span><button className="text-action" onClick={(event) => { event.stopPropagation(); openInsightModal(highlight.key); }}>Use in insight</button></div>
                   </article>;
                 })}
-                {projectHighlights.length === 0 && <div className="collection-empty"><Icon name="quote" size={22} /><h3>No highlights yet</h3><p>Open an interview and capture a meaningful passage.</p><Button onClick={() => setSection("interviews")}>Browse interviews</Button></div>}
+                {visibleHighlights.length === 0 && <div className="collection-empty"><Icon name="quote" size={22} /><h3>{projectHighlights.length ? "No highlights with this tag" : "No highlights yet"}</h3><p>{projectHighlights.length ? "Choose another tag or clear the filter." : "Open an interview and capture a meaningful passage."}</p><Button onClick={() => projectHighlights.length ? setHighlightTagFilter("") : setSection("interviews")}>{projectHighlights.length ? "Clear tag filter" : "Browse interviews"}</Button></div>}
               </div>
             </section>
           )}
