@@ -53,7 +53,7 @@ async function main() {
     await page.getByRole("button", { name: "New project" }).click();
     await page.getByLabel("Project name").fill(projectName);
     await page.getByLabel("Description").fill("Automated browser smoke data; synthetic and temporary.");
-    await page.getByRole("button", { name: "Create project", exact: true }).click();
+    await page.locator(".modal-card").getByRole("button", { name: "Create project", exact: true }).click();
     await page.getByRole("heading", { name: projectName }).waitFor();
 
     await page.locator(".source-add-button").click();
@@ -66,11 +66,11 @@ async function main() {
     await page.getByRole("button", { name: "Save highlight" }).click();
     await page.getByText(noteBody, { exact: false }).waitFor();
 
-    await page.getByRole("button", { name: "Create a tag" }).click();
+    await page.getByRole("button", { name: "Create tag" }).click();
     const tagName = `smoke-tag-${stamp}`;
     await page.getByLabel("Tag name").fill(tagName);
-    await page.getByRole("button", { name: "Create tag", exact: true }).click();
-    await page.getByText(tagName, { exact: true }).waitFor();
+    await page.locator(".modal-card").getByRole("button", { name: "Create tag", exact: true }).click();
+    await page.locator(".selected-highlight-tools .tag-chip").filter({ hasText: tagName }).waitFor();
 
     await page.getByRole("button", { name: "Create a theme" }).click();
     const themeName = `Clear first step ${stamp}`;
@@ -81,8 +81,9 @@ async function main() {
 
     const search = page.getByRole("textbox", { name: "Search all research" });
     await search.fill(`Synthetic QA phrase ${stamp}`);
-    await page.getByRole("button", { name: new RegExp(noteTitle) }).waitFor();
-    await page.getByRole("button", { name: new RegExp(noteTitle) }).click();
+    const searchResult = page.locator(".search-results .search-result").first();
+    await searchResult.waitFor();
+    await searchResult.click();
     await page.getByRole("heading", { name: noteTitle }).waitFor();
 
     await page.locator(".section-tabs").getByRole("button", { name: "Reports" }).click();
@@ -94,7 +95,7 @@ async function main() {
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("heading", { name: projectName }).waitFor();
     await page.getByRole("heading", { name: noteTitle }).waitFor();
-    await page.getByText(tagName, { exact: true }).waitFor();
+    await page.locator(".selected-highlight-tools .tag-chip").filter({ hasText: tagName }).waitFor();
     assert.deepEqual(pageErrors, [], `browser should not report runtime errors: ${pageErrors.join("; ")}`);
 
     console.log("Browser smoke passed: project, note, highlight, tag, theme, global search, Markdown export, reload.");
